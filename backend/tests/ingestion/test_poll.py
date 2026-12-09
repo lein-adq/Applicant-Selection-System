@@ -1,4 +1,5 @@
 from applicant_selection.ingestion.poll import ingest_once
+from tests.factories import make_applicant
 from tests.fakes import make_email
 from tests.ingestion.conftest import FULL
 
@@ -41,3 +42,16 @@ def test_known_messages_are_not_fetched_again(db, env, session_factory):
     ingest_once(source, session_factory, storage=env.storage, queue=env.queue)
     ingest_once(source, session_factory, storage=env.storage, queue=env.queue)
     assert source.fetched == ["m1"]
+
+
+def test_database_errors_do_not_log_applicant_data(db, env, session_factory, caplog):
+    email = make_email(
+        f"DOCUMENTOS APLICANTE – Secret Person – {env.position.code}", FULL, message_id="dup"
+    )
+    # An applicant already holds this message id but it was never recorded as ingested,
+    # so inserting the new applicant violates the unique constraint.
+    make_applicant(db, env.position, name="Someone Else").gmail_message_id = "dup"
+    db.commit()
+    report = ingest_once(ListSource([email]), session_factory, storage=env.storage, queue=env.queue)
+    assert report.failed == ["dup"]
+    assert "Secret Person" not in caplog.text
