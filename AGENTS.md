@@ -12,6 +12,7 @@ Run from the repo root unless noted. Copy `.env.example` to `.env` first.
 - Apply migrations (from `backend/`): `uv run alembic upgrade head`
 - Authorize read-only Gmail once (from `backend/`, opens a browser; a person must approve): `uv run applicant-selection gmail-auth`
 - Ingest applicant emails (from `backend/`): `uv run applicant-selection poll`, or `poll --once` for a single pass
+- Frontend (from `web/`): `npm run dev`, `npm run lint`, `npm run build`. It runs on mock data until `NEXT_PUBLIC_API_MODE=http` (see `web/README.md`).
 
 Tests run against the `applicants_test` database, which they drop and recreate.
 
@@ -30,6 +31,7 @@ backend/                      Python package shared by the api and worker servic
     audit.py                  Append-only audit log helper
   migrations/                 Alembic
   tests/
+web/                          Next.js HR frontend; src/lib/api/ holds the API contract types, mock and HTTP client
 docker-compose.yml
 docs/                         Specs and plans
 ```
@@ -38,6 +40,7 @@ docs/                         Specs and plans
 
 - Product: [docs/spec_applicant_selection_system.md](docs/spec_applicant_selection_system.md)
 - Stack, data model, integrations: [docs/spec_tech_stack.md](docs/spec_tech_stack.md)
+- Frontend ↔ API contract: [docs/spec_frontend_api_contract.md](docs/spec_frontend_api_contract.md)
 
 If code and a spec disagree, or a spec is silent on something that changes behavior, stop and ask. Do not pick silently. Update the spec in the same change when a decision is made.
 
