@@ -13,6 +13,8 @@ from applicant_selection.db.models import (
     JobPosition,
     User,
 )
+from applicant_selection.domain.positions import create_position, update_position_settings
+from applicant_selection.domain.scoring import DEFAULT_THRESHOLD, DEFAULT_WEIGHTS, Weights
 
 
 def make_user(session: Session, email: str | None = None) -> User:
@@ -24,6 +26,30 @@ def make_user(session: Session, email: str | None = None) -> User:
     session.add(user)
     session.flush()
     return user
+
+
+def make_position(
+    session: Session,
+    creator: User | None = None,
+    *,
+    headcount: int = 2,
+    threshold: int = DEFAULT_THRESHOLD,
+    weights: Weights = DEFAULT_WEIGHTS,
+) -> JobPosition:
+    creator = creator or make_user(session)
+    position = create_position(
+        session,
+        area="ENG",
+        title="Backend Engineer",
+        description="Builds the API",
+        headcount=headcount,
+        creator_id=creator.id,
+    )
+    if threshold != DEFAULT_THRESHOLD or weights != DEFAULT_WEIGHTS:
+        update_position_settings(
+            session, position.id, actor_id=creator.id, threshold=threshold, weights=weights
+        )
+    return position
 
 
 def make_applicant(
