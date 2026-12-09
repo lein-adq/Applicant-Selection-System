@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Applicant emails in Gmail become applicant rows with their three PDFs stored in MinIO, correct flags, and the next pipeline job enqueued (`evaluate_applicant` or `request_documents`), runnable as `uv run applicant-selection poll`.
+**Goal:** Applicant emails in Gmail become applicant rows with their three PDFs stored in S3-compatible storage, correct flags, and the next pipeline job enqueued (`evaluate_applicant` or `request_documents`), runnable as `uv run applicant-selection poll`.
 
-**Architecture:** An `EmailSource` protocol (Gmail polling now, push later) yields `IncomingEmail` values. Pure code classifies attachments by filename and checks they are PDFs. `ingest_email` turns one email into DB rows, stored files and one queued job inside one transaction; `ingest_once` runs a batch and isolates failures per email. Files go through a `DocumentStorage` protocol backed by the S3 API (MinIO locally). The job handlers themselves (evaluation, drafting) are Plan 3.
+**Architecture:** An `EmailSource` protocol (Gmail polling now, push later) yields `IncomingEmail` values. Pure code classifies attachments by filename and checks they are PDFs. `ingest_email` turns one email into DB rows, stored files and one queued job inside one transaction; `ingest_once` runs a batch and isolates failures per email. Files go through a `DocumentStorage` protocol backed by the S3 API (SeaweedFS locally). The job handlers themselves (evaluation, drafting) are Plan 3.
 
-**Tech Stack:** Plan 1 stack plus boto3 (S3 API), google-api-python-client, google-auth-oauthlib, MinIO (`minio/minio`) in Docker Compose.
+**Tech Stack:** Plan 1 stack plus boto3 (S3 API), google-api-python-client, google-auth-oauthlib, SeaweedFS (`chrislusf/seaweedfs`, S3 gateway) in Docker Compose. MinIO was the original choice; its images can no longer be pulled (decided Dec 9, 2026).
 
 **Spec:** [docs/spec_applicant_selection_system.md](../../spec_applicant_selection_system.md), [docs/spec_tech_stack.md](../../spec_tech_stack.md) (Integrations: Gmail, Storage), [AGENTS.md](../../../AGENTS.md). Builds on [Plan 1](2026-12-09-plan-1-foundation-and-scoring-core.md).
 
@@ -53,7 +53,7 @@ One match → that type. None → unrecognized (ignored, noted). More than one �
 
 ---
 
-### Task 1: Settings, MinIO and the storage adapter
+### Task 1: Settings, SeaweedFS and the storage adapter
 
 **Files:**
 - Modify: `backend/src/applicant_selection/config.py`, `docker-compose.yml`, `.env.example`, `.gitignore`, `backend/pyproject.toml`
@@ -68,7 +68,7 @@ One match → that type. None → unrecognized (ignored, noted). More than one �
 
 - [ ] **Step 1: Infrastructure**
 
-`uv add boto3 google-api-python-client google-auth-oauthlib`. Add `.secrets/` to `.gitignore`. In `.env.example` set `S3_ENDPOINT=http://localhost:9000`, `S3_BUCKET=applicant-documents`, `S3_ACCESS_KEY=applicant-local`, `S3_SECRET_KEY=applicant-local-secret`, and add `GMAIL_LOOKBACK_DAYS=30`, `GMAIL_TOKEN_PATH=.secrets/gmail-token.json`; copy the same values into the local `.env`. Add a `storage` service to Compose: image `minio/minio`, `command: server /data --console-address ":9001"`, ports 9000 and 9001, `MINIO_ROOT_USER: ${S3_ACCESS_KEY}`, `MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY}`, a named volume, healthcheck `mc ready local`.
+`uv add boto3 google-api-python-client google-auth-oauthlib`. Add `.secrets/` to `.gitignore`. In `.env.example` set `S3_ENDPOINT=http://localhost:8333`, `S3_BUCKET=applicant-documents`, `S3_ACCESS_KEY=applicant-local`, `S3_SECRET_KEY=applicant-local-secret`, and add `GMAIL_LOOKBACK_DAYS=30`, `GMAIL_TOKEN_PATH=.secrets/gmail-token.json`; copy the same values into the local `.env`. Add a `storage` service to Compose: image `chrislusf/seaweedfs`, running `weed server -ip.bind=0.0.0.0 -s3` with an S3 identity file generated at startup from `S3_ACCESS_KEY`/`S3_SECRET_KEY`, ports 8333 (S3) and 9333 (master UI), a named volume, healthcheck on `http://127.0.0.1:8333/healthz`.
 
 - [ ] **Step 2: Write the failing tests**
 
@@ -588,7 +588,7 @@ Commands: `docker compose up -d --wait db storage`, `uv run applicant-selection 
 - [ ] **Step 6: Live check with the test Gmail account (the user runs this)**
 
 Needs `GMAIL_CLIENT_ID`/`GMAIL_CLIENT_SECRET` from a Google Cloud OAuth client (Desktop app) in `.env`. The user runs `uv run applicant-selection gmail-auth` and approves the read-only consent screen, sends one synthetic applicant email to the account, then runs `uv run applicant-selection poll --once`.
-Expected: the log reports `created: 1`, the applicant row exists, and its PDFs are visible in the MinIO console at http://localhost:9001.
+Expected: the log reports `created: 1`, the applicant row exists, and its PDFs can be read back through the S3 API (for example `aws --endpoint-url http://localhost:8333 s3 ls s3://applicant-documents --recursive`).
 
 - [ ] **Step 7: Commit**
 

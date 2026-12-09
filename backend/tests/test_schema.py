@@ -1,12 +1,13 @@
 from datetime import UTC, datetime
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from applicant_selection.audit import record_audit
-from applicant_selection.db.models import Applicant, JobPosition
-from tests.factories import make_user
+from applicant_selection.db.models import Applicant, Document, JobPosition
+from tests.factories import make_applicant, make_user
 
 EXPECTED = {
     "users",
@@ -18,6 +19,8 @@ EXPECTED = {
     "selections",
     "jobs",
     "audit_log",
+    "documents",
+    "ingested_messages",
     "alembic_version",
 }
 
@@ -66,3 +69,36 @@ def test_applicants_reject_hard_delete(db):
     db.commit()
     with pytest.raises(DBAPIError, match="hard deletes are not allowed on applicants"):
         db.execute(text("delete from applicants where id=:i"), {"i": a.id})
+
+
+def _document(applicant, key=None):
+    return Document(
+        applicant_id=applicant.id,
+        type="cv",
+        storage_key=key or f"k/{uuid4()}",
+        sha256="0" * 64,
+        filename="cv.pdf",
+        content_type="application/pdf",
+        size_bytes=1,
+        gmail_message_id="m",
+    )
+
+
+def test_document_type_is_unique_per_applicant(db):
+    a = make_applicant(db, None)
+    db.add_all([_document(a), _document(a)])
+    with pytest.raises(IntegrityError):
+        db.flush()
+
+
+def test_documents_reject_hard_delete(db):
+    a = make_applicant(db, None)
+    d = _document(a, "k/cv.pdf")
+    db.add(d)
+    db.commit()
+    with pytest.raises(DBAPIError, match="hard deletes are not allowed on documents"):
+        db.execute(text("delete from documents where id=:i"), {"i": d.id})
+
+
+def test_ingestion_notes_default_empty(db):
+    assert make_applicant(db, None).ingestion_notes == {}

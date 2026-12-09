@@ -39,6 +39,7 @@ Not agents, plain code: the email trigger, subject parsing, the attachment check
 - Subject: `DOCUMENTOS APLICANTE – <APPLICANT NAME>` – \<JOB POSITION CODE>
 - Attachments: résumé, technical test report and psychotechnical test report.
 - The email body does not matter and is not processed.
+- Replies and forwards of that subject (`RE:`, `Fwd:` and similar) count too, so an applicant can reply with missing documents.
 
 **Vacancy** (entered by the user as text)
 

@@ -10,6 +10,8 @@ import re
 from dataclasses import dataclass
 
 PREFIX_RE = re.compile(r"^DOCUMENTOS\s+APLICANTE\b", re.IGNORECASE)
+# Replies and forwards (English and Spanish mail clients), possibly repeated: "RE: Fwd: ...".
+REPLY_FORWARD_RE = re.compile(r"^(?:\s*(?:re|fwd?|rv|rta|tr)\s*:\s*)+", re.IGNORECASE)
 SEPARATOR_RE = re.compile(r"\s*[–—]\s*|\s+-\s+")
 POSITION_CODE_RE = re.compile(r"[A-Z]{2,5}-\d{4}-\d{3,}")
 # Code at the end of the subject, tolerating autocorrected dashes and trailing punctuation.
@@ -30,8 +32,8 @@ def _clean(segment: str) -> str:
 
 
 def parse_subject(subject: str) -> ParsedSubject | None:
-    """Return None when the subject is not an applicant email."""
-    subject = subject.strip()
+    """Return None when the subject is not an applicant email. Reply/forward prefixes are ignored."""
+    subject = REPLY_FORWARD_RE.sub("", subject.strip())
     prefix = PREFIX_RE.match(subject)
     if prefix is None:
         return None

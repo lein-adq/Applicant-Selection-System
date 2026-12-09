@@ -42,7 +42,26 @@ def test_parse_subject(subject, expected):
 
 
 @pytest.mark.parametrize(
-    "subject", ["Re: hola", "Fwd: DOCUMENTOS APLICANTE – Ana – ENG-2026-007", ""]
+    "subject",
+    [
+        "RE: DOCUMENTOS APLICANTE – Ana Torres – ENG-2026-007",
+        "Re: DOCUMENTOS APLICANTE – Ana Torres – ENG-2026-007",
+        "Fwd: DOCUMENTOS APLICANTE – Ana Torres – ENG-2026-007",
+        "FW: DOCUMENTOS APLICANTE – Ana Torres – ENG-2026-007",
+        "RV: DOCUMENTOS APLICANTE – Ana Torres – ENG-2026-007",
+        "Rta: DOCUMENTOS APLICANTE – Ana Torres – ENG-2026-007",
+        "RE: RE: Fwd: DOCUMENTOS APLICANTE – Ana Torres – ENG-2026-007",
+        "re:DOCUMENTOS APLICANTE – Ana Torres – ENG-2026-007",
+    ],
+)
+def test_reply_and_forward_prefixes_are_accepted(subject):
+    p = parse_subject(subject)
+    assert (p.name, p.position_code) == ("Ana Torres", "ENG-2026-007")
+
+
+@pytest.mark.parametrize(
+    "subject",
+    ["Re: hola", "Fwd: hola", "Respuesta DOCUMENTOS APLICANTE – Ana – ENG-2026-007", ""],
 )
 def test_non_applicant_subjects_return_none(subject):
     assert parse_subject(subject) is None

@@ -6,10 +6,12 @@ Applicant Selection System: reads applicant emails from Gmail, scores each appli
 
 Run from the repo root unless noted. Copy `.env.example` to `.env` first.
 
-- Start the database: `docker compose up -d --wait db`
+- Start the database and object storage: `docker compose up -d --wait db storage`
 - Tests (from `backend/`): `uv run pytest`
 - Lint and format check (from `backend/`): `uv run ruff check . && uv run ruff format --check .`
 - Apply migrations (from `backend/`): `uv run alembic upgrade head`
+- Authorize read-only Gmail once (from `backend/`, opens a browser; a person must approve): `uv run applicant-selection gmail-auth`
+- Ingest applicant emails (from `backend/`): `uv run applicant-selection poll`, or `poll --once` for a single pass
 
 Tests run against the `applicants_test` database, which they drop and recreate.
 
@@ -21,7 +23,10 @@ backend/                      Python package shared by the api and worker servic
     config.py                 Settings from env / .env
     db/                       SQLAlchemy models and sessions
     domain/                   Deterministic rules: parsing, codes, scoring, ranking, selection
-    queue/                    JobQueue protocol and the Postgres implementation
+    queue/                    JobQueue protocol, Postgres implementation, job types
+    ingestion/                Gmail source, filename classification, ingest and poll
+    storage/                  DocumentStorage protocol and the S3 implementation
+    cli.py                    `applicant-selection` command
     audit.py                  Append-only audit log helper
   migrations/                 Alembic
   tests/
@@ -38,7 +43,7 @@ If code and a spec disagree, or a spec is silent on something that changes behav
 
 ## Stack (one line)
 
-Python 3.12 + FastAPI, LangGraph, PostgreSQL 16 (also the job queue), MinIO, Next.js + TypeScript, OpenRouter, LangSmith, Docker Compose. The queue is a `jobs` table claimed with `SELECT ... FOR UPDATE SKIP LOCKED`. No Redis or SQS in v1.
+Python 3.12 + FastAPI, LangGraph, PostgreSQL 16 (also the job queue), SeaweedFS (S3 API), Next.js + TypeScript, OpenRouter, LangSmith, Docker Compose. The queue is a `jobs` table claimed with `SELECT ... FOR UPDATE SKIP LOCKED`. No Redis or SQS in v1.
 
 ## Product invariants (never break these)
 

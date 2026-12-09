@@ -15,6 +15,8 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 @pytest.fixture(scope="session")
 def engine() -> Engine:
     url = get_settings().test_database_url
+    if url is None:
+        pytest.exit("TEST_DATABASE_URL is not set; copy it from .env.example into .env", 2)
     eng = make_engine(url)
     with eng.begin() as conn:
         conn.execute(text("DROP SCHEMA public CASCADE"))
