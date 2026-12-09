@@ -21,7 +21,8 @@ class JobQueue(Protocol):
 
     `enqueue` joins the caller's transaction, so a job exists only if the business change
     commits. A Redis or SQS adapter keeps that guarantee by writing an outbox row here.
-    `claim`, `complete` and `fail` manage their own transactions.
+    `claim`, `complete` and `fail` manage their own transactions. `complete` and `fail`
+    act only while the given claim still owns the job, and return False otherwise.
     """
 
     def enqueue(
@@ -35,6 +36,6 @@ class JobQueue(Protocol):
 
     def claim(self, job_types: Sequence[str]) -> QueuedJob | None: ...
 
-    def complete(self, job_id: str) -> None: ...
+    def complete(self, job: QueuedJob) -> bool: ...
 
-    def fail(self, job_id: str, error: str) -> None: ...
+    def fail(self, job: QueuedJob, error: str) -> bool: ...

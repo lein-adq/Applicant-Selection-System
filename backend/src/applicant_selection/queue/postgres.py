@@ -41,6 +41,10 @@ _EXPIRE_SQL = text(
 )
 
 
+# A claim owns a job while it is running with the attempt number that claim produced.
+_OWNED_BY_CLAIM = "id = :id AND status = 'running' AND attempts = :attempts"
+
+
 def exponential_backoff(attempts: int) -> timedelta:
     """30s, 60s, 120s, ... after the 1st, 2nd, 3rd failed attempt."""
     return timedelta(seconds=30 * 2 ** (attempts - 1))
@@ -91,20 +95,45 @@ class PostgresJobQueue:
                     id=str(row.id), type=row.type, payload=row.payload, attempts=row.attempts
                 )
 
-    def complete(self, job_id: str) -> None:
+    def complete(self, job: QueuedJob) -> bool:
+        """Mark done. Returns False if this claim no longer owns the job (it was reclaimed)."""
         with self._sessions.begin() as session:
-            session.execute(
-                text("UPDATE jobs SET status = 'done', locked_at = NULL WHERE id = :id"),
-                {"id": job_id},
+            done = session.execute(
+                text(
+                    "UPDATE jobs SET status = 'done', locked_at = NULL, last_error = NULL "
+                    f"WHERE {_OWNED_BY_CLAIM}"
+                ),
+                {"id": job.id, "attempts": job.attempts},
             )
+            return done.rowcount == 1
 
-    def fail(self, job_id: str, error: str) -> None:
+    def fail(self, job: QueuedJob, error: str) -> bool:
+        """Retry after backoff, or give up after max_attempts.
+
+        Returns False, changing nothing, if this claim no longer owns the job: a worker that
+        overran the visibility timeout must not requeue a job another worker now runs.
+        """
         with self._sessions.begin() as session:
-            job = session.get_one(Job, uuid.UUID(job_id), with_for_update=True)
-            job.last_error = error
-            job.locked_at = None
-            if job.attempts >= job.max_attempts:
-                job.status = "failed"
+            row = session.execute(
+                text(f"SELECT attempts, max_attempts FROM jobs WHERE {_OWNED_BY_CLAIM} FOR UPDATE"),
+                {"id": job.id, "attempts": job.attempts},
+            ).one_or_none()
+            if row is None:
+                return False
+            if row.attempts >= row.max_attempts:
+                session.execute(
+                    text(
+                        "UPDATE jobs SET status = 'failed', locked_at = NULL, last_error = :error "
+                        "WHERE id = :id"
+                    ),
+                    {"id": job.id, "error": error},
+                )
             else:
-                job.status = "queued"
-                job.run_after = text("now() + :wait").bindparams(wait=self._backoff(job.attempts))
+                session.execute(
+                    text(
+                        "UPDATE jobs SET status = 'queued', locked_at = NULL, last_error = :error, "
+                        "run_after = now() + :wait WHERE id = :id"
+                    ),
+                    {"id": job.id, "error": error, "wait": self._backoff(row.attempts)},
+                )
+            return True
