@@ -1,6 +1,6 @@
 from sqlalchemy import text
 
-from applicant_selection.config import Settings, get_settings
+from applicant_selection.config import REPO_ROOT, Settings, get_settings
 from applicant_selection.db.session import make_engine
 
 
@@ -30,3 +30,16 @@ def test_database_is_reachable():
     engine = make_engine(get_settings().test_database_url)
     with engine.connect() as conn:
         assert conn.execute(text("select 1")).scalar() == 1
+
+
+def test_relative_gmail_token_path_resolves_from_repo_root():
+    s = Settings(
+        _env_file=None,
+        database_url="postgresql+psycopg://u:p@h/db",
+        s3_endpoint="http://s3",
+        s3_bucket="b",
+        s3_access_key="a",
+        s3_secret_key="s",
+        gmail_token_path=".secrets/gmail-token.json",
+    )
+    assert s.gmail_token_path == REPO_ROOT / ".secrets" / "gmail-token.json"

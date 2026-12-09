@@ -1,0 +1,43 @@
+from applicant_selection.ingestion.poll import ingest_once
+from tests.fakes import make_email
+from tests.ingestion.conftest import FULL
+
+
+class ListSource:
+    def __init__(self, emails, broken=()):
+        self.emails = {e.message_id: e for e in emails}
+        self.broken = list(broken)
+        self.fetched = []
+
+    def list_message_ids(self):
+        return [*self.emails, *self.broken]
+
+    def fetch(self, message_id):
+        self.fetched.append(message_id)
+        if message_id in self.broken:
+            raise RuntimeError("attachment download failed")
+        return self.emails[message_id]
+
+
+def subject(env):
+    return f"DOCUMENTOS APLICANTE – Ana Torres – {env.position.code}"
+
+
+def test_one_broken_email_does_not_stop_the_batch(db, env, session_factory):  # Review Focus 3
+    good = make_email(subject(env), FULL, message_id="good")
+    db.commit()
+    source = ListSource([good], broken=["bad"])
+    report = ingest_once(source, session_factory, storage=env.storage, queue=env.queue)
+    assert (report.counts, report.failed) == ({"created": 1}, ["bad"])
+    retry = ingest_once(source, session_factory, storage=env.storage, queue=env.queue)
+    assert retry.failed == ["bad"]
+    assert source.fetched.count("good") == 1
+
+
+def test_known_messages_are_not_fetched_again(db, env, session_factory):
+    email = make_email(subject(env), FULL, message_id="m1")
+    db.commit()
+    source = ListSource([email])
+    ingest_once(source, session_factory, storage=env.storage, queue=env.queue)
+    ingest_once(source, session_factory, storage=env.storage, queue=env.queue)
+    assert source.fetched == ["m1"]

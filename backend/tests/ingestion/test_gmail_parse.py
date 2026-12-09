@@ -1,7 +1,7 @@
 import base64
 from datetime import UTC, datetime
 
-from applicant_selection.ingestion.gmail import parse_gmail_message
+from applicant_selection.ingestion.gmail import GmailEmailSource, parse_gmail_message
 
 
 def b64(data: bytes) -> str:
@@ -61,3 +61,41 @@ def test_message_without_subject_or_parts():
         {"id": "x", "internalDate": "0", "payload": {"headers": []}}, lambda _: b""
     )
     assert (email.subject, email.attachments) == ("", ())
+
+
+class FakeGmail:
+    """The slice of the Gmail API client GmailEmailSource uses."""
+
+    def __init__(self, pages):
+        self.pages, self.queries = pages, []
+
+    def users(self):
+        return self
+
+    def messages(self):
+        return self
+
+    def list(self, **kwargs):
+        self.queries.append(kwargs)
+        return self
+
+    def execute(self):
+        token = self.queries[-1].get("pageToken")
+        return self.pages[token]
+
+
+def test_gmail_source_pages_through_matching_messages():
+    gmail = FakeGmail(
+        {
+            None: {"messages": [{"id": "a"}, {"id": "b"}], "nextPageToken": "p2"},
+            "p2": {"messages": [{"id": "c"}]},
+        }
+    )
+    source = GmailEmailSource(gmail, lookback_days=30)
+    assert source.list_message_ids() == ["a", "b", "c"]
+    assert gmail.queries[0]["q"] == 'subject:"DOCUMENTOS APLICANTE" newer_than:30d'
+    assert gmail.queries[0]["userId"] == "me"
+
+
+def test_gmail_source_with_no_matches():
+    assert GmailEmailSource(FakeGmail({None: {}}), lookback_days=7).list_message_ids() == []

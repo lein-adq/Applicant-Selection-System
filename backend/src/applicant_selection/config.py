@@ -1,6 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/src/applicant_selection/config.py -> repo root
@@ -27,6 +28,12 @@ class Settings(BaseSettings):
     gmail_poll_seconds: int = 60
     gmail_lookback_days: int = 30
     gmail_token_path: Path = REPO_ROOT / ".secrets" / "gmail-token.json"
+
+    @field_validator("gmail_token_path")
+    @classmethod
+    def _from_repo_root(cls, path: Path) -> Path:
+        """A relative path in .env means relative to the repo root, wherever the command runs."""
+        return path if path.is_absolute() else REPO_ROOT / path
 
 
 @lru_cache
