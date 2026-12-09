@@ -1,7 +1,10 @@
+from sqlalchemy import select
+
+from applicant_selection.db.models import Applicant
 from applicant_selection.ingestion.poll import ingest_once
 from tests.factories import make_applicant
 from tests.fakes import make_email
-from tests.ingestion.conftest import FULL
+from tests.ingestion.conftest import FULL, PDF
 
 
 class ListSource:
@@ -55,3 +58,21 @@ def test_database_errors_do_not_log_applicant_data(db, env, session_factory, cap
     report = ingest_once(ListSource([email]), session_factory, storage=env.storage, queue=env.queue)
     assert report.failed == ["dup"]
     assert "Secret Person" not in caplog.text
+
+
+def test_backlog_is_processed_oldest_first(db, env, session_factory):
+    # Gmail lists newest first: the follow-up is listed before the original email.
+    original = make_email(subject(env), {"cv.pdf": PDF}, message_id="original")
+    follow_up = make_email(
+        subject(env), {"tecnico.pdf": PDF, "psicotecnico.pdf": PDF}, message_id="follow-up"
+    )
+    db.commit()
+    report = ingest_once(
+        ListSource([follow_up, original]),
+        session_factory,
+        storage=env.storage,
+        queue=env.queue,
+    )
+    assert report.counts == {"created": 1, "documents_added": 1}
+    applicants = db.scalars(select(Applicant)).all()
+    assert [(a.gmail_message_id, a.status) for a in applicants] == [("original", "evaluating")]

@@ -41,7 +41,9 @@ def ingest_once(
 
     counts: Counter[str] = Counter()
     failed: list[str] = []
-    for message_id in ids:
+    # Sources list newest first. Oldest first matters: an original email must exist before
+    # the follow-up that completes it, or the follow-up becomes a duplicate applicant.
+    for message_id in reversed(ids):
         if message_id in known:
             continue
         try:

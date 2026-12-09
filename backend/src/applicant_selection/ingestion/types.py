@@ -23,6 +23,8 @@ class IncomingEmail:
 class EmailSource(Protocol):
     """Gmail polling today; push notifications can replace it without touching the pipeline."""
 
-    def list_message_ids(self) -> list[str]: ...
+    def list_message_ids(self) -> list[str]:
+        """Candidate message ids, newest first (Gmail's order)."""
+        ...
 
     def fetch(self, message_id: str) -> IncomingEmail: ...
