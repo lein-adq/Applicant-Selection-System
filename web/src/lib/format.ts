@@ -32,7 +32,6 @@ export const FLAG_LABEL: Record<ApplicantFlag, string> = {
   missing_documents: "Documents missing",
   unknown_position: "Unknown position code",
   non_pdf_attachment: "Attachment is not a PDF",
-  unmatched_attachment: "Attachment not recognized by filename",
   evaluation_failed: "Evaluation failed",
 };
 
@@ -40,12 +39,10 @@ export const FLAG_HELP: Record<ApplicantFlag, string> = {
   missing_name:
     "The email subject had no applicant name. The system does not try to guess it; check the email and the documents.",
   missing_documents:
-    "One or more of the three documents did not arrive. A request has been drafted for the position's HR contact.",
+    "One or more of the three documents is not on file: it did not arrive, or its file could not be used. The applicant can reply to the same email with the missing files.",
   unknown_position:
     "The position code in the subject does not match any position, so the applicant cannot be evaluated.",
-  non_pdf_attachment: "A document arrived in a format other than PDF.",
-  unmatched_attachment:
-    "A filename did not match résumé, technical or psychometric (or matched more than one), so it was not evaluated.",
+  non_pdf_attachment: "A document arrived in a format other than PDF, so it counts as missing.",
   evaluation_failed:
     "An evaluator returned a malformed answer three times. The applicant cannot be scored until it is re-run.",
 };

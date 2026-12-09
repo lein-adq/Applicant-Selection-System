@@ -1,14 +1,16 @@
 # Spec: Frontend API Contract
 
-Dec 9, 2026 · Status: **draft, to confirm when the backend routes land**
+Dec 9, 2026 · Status: **draft; the backend's routes and models win wherever they differ**
+
+**The backend is the source of truth** (decided Dec 9, 2026). This document records what the frontend currently expects so the two can be wired together. When the FastAPI routes land, the frontend's types (`web/src/lib/api/types.ts`), mock and HTTP client change to match the backend, never the reverse. Nothing here asks the backend to change.
 
 The HR frontend (`web/`) is built against this contract. Until the FastAPI routes exist it runs on an in-browser mock (`web/src/lib/api/mock.ts`) that implements the same contract and enforces the same server rules. Switching to the real API is a config change: `NEXT_PUBLIC_API_MODE=http` and `NEXT_PUBLIC_API_URL=http://localhost:8000`.
 
-The TypeScript source of truth for every shape below is [`web/src/lib/api/types.ts`](../web/src/lib/api/types.ts). The calls are in [`web/src/lib/api/http.ts`](../web/src/lib/api/http.ts).
+The shapes the frontend expects today are in [`web/src/lib/api/types.ts`](../web/src/lib/api/types.ts), mirroring `backend/src/applicant_selection/db/models.py` and `domain/enums.py`. The calls are in [`web/src/lib/api/http.ts`](../web/src/lib/api/http.ts).
 
 ## Conventions
 
-- JSON with **camelCase** keys. FastAPI can emit these with a Pydantic `alias_generator=to_camel` and `populate_by_name=True`.
+- The frontend currently expects JSON with **camelCase** keys. If the API returns snake_case, the frontend adapts; the backend does not need to change.
 - Timestamps are ISO 8601 strings in UTC. IDs are UUID strings.
 - Errors: non-2xx with `{"detail": "<human message>", "code": "<machine code>"}`. The frontend shows `detail` in a toast.
 - Auth: `POST /auth/login` sets an HTTP-only session cookie; every request is sent with `credentials: "include"`. CORS must allow `http://localhost:3000` with credentials. `401` on any call sends the user to `/login`.
@@ -46,12 +48,18 @@ These are enforced on the server; the UI only mirrors them.
 - **Ranking**: `entries` holds `ranked` and `selected` applicants ordered by total desc, then `receivedAt` asc, then id (as `domain/ranking.py`). `discarded` lists discarded applicants with their total and reason.
 - **Every write** appends to `audit_log`.
 
-## Decisions made while building the frontend (please confirm)
+## Already aligned with the backend
 
-1. **New flag `unmatched_attachment`.** The filename decision (Dec 9) says an unmatched or ambiguous filename is flagged. `ApplicantFlag` has no value for it yet; the frontend uses `unmatched_attachment`, and `Attachment.kind` is `null` for that file.
-2. **Editing an approved rule sends it back to review** (`status` becomes `proposed`). The edited wording has not been approved, and only approved rules may affect scoring.
-3. **Rules are never deleted.** "Reject" on a proposed rule, and "Withdraw" on an approved one, both set `status: "rejected"`. Rejected rules stay listed and cannot be edited.
-4. **Rules can be global or per position** (`positionId: null` means every position).
-5. **The missing-documents draft is part of `ApplicantDetail`** (`draft`). The UI offers copy-to-clipboard only; there is no send action.
-6. **Selections cannot be undone in v1.** The spec does not mention unselecting, so the UI has no action for it.
-7. **Evaluation status** per component is `pending | running | ok | failed`, and the list shows `total: null` until a score snapshot exists.
+- Applicant statuses, flags and components use the values in `domain/enums.py`. The frontend has no flags of its own.
+- Documents are the backend `documents` table: one stored PDF per type, recognized by filename (`ingestion/attachments.py`). An applicant's `documents` lists them; a type with no document is shown as missing.
+- Files that were not used are shown from `Applicant.ingestion_notes` as the backend writes it (`unrecognized`, `ambiguous`, `duplicates`, `non_pdf`, `ignored_on_follow_up`). A non-PDF or unrecognized file counts as missing, as ingest treats it.
+
+## Frontend assumptions where the backend has nothing yet
+
+These are placeholders. When the backend decides any of them, its choice replaces the one here and the frontend follows.
+
+1. **Learned rules** have `status` `proposed | approved | rejected`, an optional `positionId` (null for every position), a rationale and evidence counts. Rejecting a rule keeps it on record. Editing an approved rule sends it back for review.
+2. **The missing-documents draft** is returned inside the applicant detail as `draft`. The UI only copies it; there is no send action.
+3. **Selections cannot be undone** in the UI. The spec does not mention unselecting.
+4. **Evaluation status** per component is `pending | running | ok | failed`, and `total` is null until a score snapshot exists.
+5. **Endpoint paths and auth** (session cookie, the routes in the table above) are guesses for the FastAPI service.

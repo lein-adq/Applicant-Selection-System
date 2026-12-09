@@ -1,9 +1,10 @@
 // Synthetic demo data for mock mode. Every person here is made up.
 import type {
   ApplicantDetail,
-  Attachment,
+  ApplicantDocument,
   ApplicantFlag,
   AuditEntry,
+  IngestionNotes,
   Component,
   Evaluation,
   LearnedRule,
@@ -110,10 +111,11 @@ function total(s: Weights, w: Weights) {
   return Math.round((s.cv * w.cv + s.technical * w.technical + s.psychometric * w.psychometric)) / 100;
 }
 
-const pdf = (kind: Component, filename: string) => ({
-  kind,
+const pdf = (type: Component, filename: string): ApplicantDocument => ({
+  type,
   filename,
   contentType: "application/pdf",
+  sizeBytes: 180_000 + filename.length * 1_000,
   url: null,
 });
 
@@ -134,6 +136,7 @@ interface SeedApplicant {
   evaluating?: Component[]; // components still running
   failed?: Component;
   selectedBy?: string;
+  notes?: IngestionNotes; // as ingest records them; an unusable file's type counts as missing
 }
 
 const SEED: SeedApplicant[] = [
@@ -158,10 +161,10 @@ const SEED: SeedApplicant[] = [
   // OPS-2026-001, headcount 1
   { id: "a-17", name: "Gabriel Torres Vega", position: "OPS-2026-001", hoursAgo: 70, scores: { cv: 80, technical: 72, psychometric: 90 } },
   { id: "a-18", name: "Daniela Ruiz Campos", position: "OPS-2026-001", hoursAgo: 50, scores: { cv: 58, technical: 66, psychometric: 61 } },
-  { id: "a-19", name: "Fernando Lozano Gil", position: "OPS-2026-001", hoursAgo: 8, scores: { cv: 77, technical: 70, psychometric: 84 }, flags: ["non_pdf_attachment"] },
+  { id: "a-19", name: "Fernando Lozano Gil", position: "OPS-2026-001", hoursAgo: 8, missing: ["psychometric"], flags: ["non_pdf_attachment"], notes: { non_pdf: ["Informe_Psicotecnico.docx"] } },
   // Unknown position code in the subject
   { id: "a-20", name: "Paula Benítez Mora", position: "ENG-2026-070", hoursAgo: 12, flags: ["unknown_position"] },
-  { id: "a-21", name: "Hugo Medina Sáenz", position: "DAT-2026-002", hoursAgo: 2, flags: ["unmatched_attachment"], missing: [] },
+  { id: "a-21", name: "Hugo Medina Sáenz", position: "DAT-2026-002", hoursAgo: 2, missing: ["technical"], notes: { unrecognized: ["resultados_final_v2.pdf"] } },
 ];
 
 function buildApplicant(s: SeedApplicant, positions: Position[], users: User[]): ApplicantDetail {
@@ -172,15 +175,10 @@ function buildApplicant(s: SeedApplicant, positions: Position[], users: User[]):
   if (missing.length) flags.add("missing_documents");
   if (s.failed) flags.add("evaluation_failed");
 
-  const attachments: Attachment[] = (["cv", "technical", "psychometric"] as Component[])
+  // Only recognized PDFs are stored, as in the backend `documents` table.
+  const documents: ApplicantDocument[] = (["cv", "technical", "psychometric"] as Component[])
     .filter((c) => !missing.includes(c))
     .map((c) => pdf(c, `${FILENAMES[c]}_${(s.name ?? "Aplicante").split(" ")[0]}.pdf`));
-  if (flags.has("non_pdf_attachment")) {
-    attachments[2] = { kind: "psychometric", filename: "Informe_Psicotecnico.docx", contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", url: null };
-  }
-  if (flags.has("unmatched_attachment")) {
-    attachments[1] = { kind: null, filename: "resultados_final_v2.pdf", contentType: "application/pdf", url: null };
-  }
 
   const subject = `DOCUMENTOS APLICANTE – ${s.name ?? ""} – ${s.position ?? ""}`.replace("–  –", "–");
   const base = {
@@ -190,13 +188,14 @@ function buildApplicant(s: SeedApplicant, positions: Position[], users: User[]):
     positionCode: s.position,
     receivedAt,
     emailSubject: subject,
-    attachments,
+    documents,
+    ingestionNotes: s.notes ?? {},
     selection: null,
     draft: null,
   };
 
   // Not evaluable: unknown position, missing or unidentified documents.
-  if (!position || missing.length || flags.has("unmatched_attachment") || (flags.has("non_pdf_attachment") && !s.scores)) {
+  if (!position || missing.length) {
     const contact = position ? users.find((u) => u.id === position.contactUserId)! : null;
     return {
       ...base,

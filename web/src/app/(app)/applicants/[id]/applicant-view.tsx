@@ -14,7 +14,7 @@ import {
   XCircleIcon,
 } from "lucide-react";
 import { useApplicant, usePosition, useRanking, useSelectApplicant } from "@/lib/queries";
-import { COMPONENTS, type ApplicantDetail, type Component, type Position } from "@/lib/api/types";
+import { COMPONENTS, type ApplicantDetail, type Component, type IngestionNotes, type Position } from "@/lib/api/types";
 import {
   COMPONENT_COLOR,
   COMPONENT_DOC,
@@ -104,7 +104,7 @@ function Detail({ a }: { a: ApplicantDetail }) {
               Name and position code come from the subject only. The body is not read.
             </div>
           </Section>
-          <Attachments a={a} />
+          <Documents a={a} />
           {a.selection && (
             <Section title="Selection">
               <div className="flex items-center gap-2 text-sm">
@@ -265,50 +265,65 @@ function Evaluations({ a }: { a: ApplicantDetail }) {
   );
 }
 
-function Attachments({ a }: { a: ApplicantDetail }) {
-  const present = new Set(a.attachments.map((x) => x.kind).filter(Boolean) as Component[]);
-  const missing = COMPONENTS.filter((c) => !present.has(c));
+const NOTE_LABEL: Record<keyof IngestionNotes, string> = {
+  unrecognized: "Name matches no document type",
+  ambiguous: "Name matches more than one type",
+  duplicates: "Two usable files of this type",
+  non_pdf: "Not a PDF",
+  ignored_on_follow_up: "Already on file when a later email sent it",
+};
+
+function Documents({ a }: { a: ApplicantDetail }) {
+  const byType = new Map(a.documents.map((d) => [d.type, d]));
+  const notes = (Object.entries(a.ingestionNotes) as [keyof IngestionNotes, string[]][]).flatMap(([reason, items]) =>
+    items.map((item) => ({ reason, item })),
+  );
   return (
     <Section title="Documents">
-      <ul className="space-y-2">
-        {a.attachments.map((x) => {
-          const problem = x.kind === null || x.contentType !== "application/pdf";
+      <ul className="space-y-2.5">
+        {COMPONENTS.map((c) => {
+          const d = byType.get(c);
           return (
-            <li key={x.filename} className="flex items-start gap-2.5">
-              {problem ? (
-                <FileWarningIcon className="mt-0.5 size-4 shrink-0 text-warn" />
-              ) : (
+            <li key={c} className="flex items-start gap-2.5">
+              {d ? (
                 <FileTextIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+              ) : (
+                <FileWarningIcon className="mt-0.5 size-4 shrink-0 text-danger" />
               )}
               <div className="min-w-0">
-                {x.url ? (
-                  <a href={x.url} target="_blank" rel="noreferrer" className="block truncate text-sm hover:underline">
-                    {x.filename}
+                <div className="text-xs text-muted-foreground">{COMPONENT_DOC[c]}</div>
+                {!d ? (
+                  <div className="text-sm text-danger">Missing</div>
+                ) : d.url ? (
+                  <a href={d.url} target="_blank" rel="noreferrer" className="block truncate text-sm hover:underline">
+                    {d.filename}
                   </a>
                 ) : (
-                  <div className="truncate text-sm">{x.filename}</div>
+                  <div className="truncate text-sm">{d.filename}</div>
                 )}
-                <div className={cn("text-xs", problem ? "text-warn" : "text-muted-foreground")}>
-                  {x.kind === null
-                    ? "Not recognized by filename"
-                    : x.contentType !== "application/pdf"
-                      ? `${COMPONENT_DOC[x.kind]} · not a PDF`
-                      : COMPONENT_DOC[x.kind]}
-                </div>
               </div>
             </li>
           );
         })}
-        {missing.map((c) => (
-          <li key={c} className="flex items-start gap-2.5">
-            <FileWarningIcon className="mt-0.5 size-4 shrink-0 text-danger" />
-            <div>
-              <div className="text-sm text-danger">Missing</div>
-              <div className="text-xs text-muted-foreground">{COMPONENT_DOC[c]}</div>
-            </div>
-          </li>
-        ))}
       </ul>
+      {notes.length > 0 && (
+        <div className="mt-4 border-t pt-3">
+          <div className="text-xs font-medium text-warn">Files not used</div>
+          <ul className="mt-1.5 space-y-1.5">
+            {notes.map(({ reason, item }) => (
+              <li key={reason + item} className="text-xs">
+                <div className="truncate font-mono">
+                  {reason === "duplicates" ? COMPONENT_DOC[item as Component] : item}
+                </div>
+                <div className="text-muted-foreground">{NOTE_LABEL[reason] ?? reason}</div>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Documents are recognized by filename only. Nothing reads the file to guess its type.
+          </p>
+        </div>
+      )}
     </Section>
   );
 }

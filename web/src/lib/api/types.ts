@@ -1,6 +1,6 @@
-// Wire types for the HR frontend. Field names are camelCase on the wire; the
-// contract lives in docs/spec_frontend_api_contract.md and mirrors the backend
-// models (JobPosition, Applicant, Evaluation, Score, Selection, AuditEntry).
+// Wire types for the HR frontend. The backend is the source of truth: these mirror
+// backend/src/applicant_selection (db/models.py, domain/enums.py) and must follow it
+// when it changes. See docs/spec_frontend_api_contract.md.
 
 export type Component = "cv" | "technical" | "psychometric";
 export const COMPONENTS: Component[] = ["cv", "technical", "psychometric"];
@@ -18,7 +18,6 @@ export type ApplicantFlag =
   | "missing_documents"
   | "unknown_position"
   | "non_pdf_attachment"
-  | "unmatched_attachment"
   | "evaluation_failed";
 
 export type Weights = Record<Component, number>;
@@ -54,11 +53,25 @@ export interface PositionSummary extends Position {
   };
 }
 
-export interface Attachment {
-  kind: Component | null; // null when the filename matched no type or several
+/** A stored document (backend `documents` table): only recognized PDFs are stored. */
+export interface ApplicantDocument {
+  type: Component;
   filename: string;
   contentType: string;
+  sizeBytes: number;
   url: string | null; // short-lived presigned URL
+}
+
+/**
+ * Backend `Applicant.ingestion_notes`: attachments that were not used, by reason.
+ * Keys are left out when empty. A type whose file is not usable counts as missing.
+ */
+export interface IngestionNotes {
+  unrecognized?: string[]; // filename matched no document type
+  ambiguous?: string[]; // filename matched more than one type
+  duplicates?: Component[]; // two usable files of one type
+  non_pdf?: string[]; // matched a type but is not a PDF
+  ignored_on_follow_up?: string[]; // later email sent a type already on file
 }
 
 export interface Evaluation {
@@ -101,7 +114,8 @@ export interface MissingDocumentsDraft {
 
 export interface ApplicantDetail extends ApplicantListItem {
   emailSubject: string;
-  attachments: Attachment[];
+  documents: ApplicantDocument[];
+  ingestionNotes: IngestionNotes;
   evaluations: Evaluation[];
   score: ScoreSnapshot | null;
   draft: MissingDocumentsDraft | null;

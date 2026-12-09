@@ -13,7 +13,7 @@ import {
 // rules the real API must (headcount cap, weights sum to 100, ranked-only selection,
 // no hard deletes) so the UI is built against real failure modes.
 
-const KEY = "applicant-selection.mock.v1";
+const KEY = "applicant-selection.mock.v2";
 const SESSION_KEY = "applicant-selection.mock.session";
 
 let state: MockState | null = null;
