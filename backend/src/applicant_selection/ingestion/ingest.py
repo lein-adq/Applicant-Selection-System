@@ -66,6 +66,13 @@ def ingest_email(
         )
     check = check_attachments(email.attachments)
 
+    if position is not None and parsed.name is not None:
+        waiting = _single_waiting_namesake(session, position, parsed.name)
+        if waiting is not None:
+            return _add_follow_up_documents(
+                session, email, waiting, position, check, storage, queue
+            )
+
     applicant = Applicant(
         id=uuid.uuid4(),
         position_id=position.id if position else None,
@@ -98,6 +105,72 @@ def ingest_email(
         after={"status": applicant.status, "flags": list(applicant.flags)},
     )
     return IngestResult(IngestOutcome.CREATED, applicant.id)
+
+
+def _single_waiting_namesake(
+    session: Session, position: JobPosition, name: str
+) -> Applicant | None:
+    """The applicant awaiting documents this email completes, only when exactly one matches."""
+    wanted = normalize_name(name)
+    waiting = session.scalars(
+        select(Applicant).where(
+            Applicant.position_id == position.id,
+            Applicant.status == ApplicantStatus.AWAITING_DOCUMENTS,
+        )
+    ).all()
+    matches = [a for a in waiting if a.name is not None and normalize_name(a.name) == wanted]
+    if len(matches) != 1:
+        return None
+    return session.execute(
+        select(Applicant)
+        .where(Applicant.id == matches[0].id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one()
+
+
+def _add_follow_up_documents(
+    session: Session,
+    email: IncomingEmail,
+    applicant: Applicant,
+    position: JobPosition,
+    check: AttachmentCheck,
+    storage: DocumentStorage,
+    queue: JobQueue,
+) -> IngestResult:
+    """Add only the documents still missing; a stored document is never replaced."""
+    present = set(
+        session.scalars(select(Document.type).where(Document.applicant_id == applicant.id))
+    )
+    new = {c: a for c, a in check.documents.items() if c.value not in present}
+    ignored = [a.filename for c, a in check.documents.items() if c.value in present]
+    _store_documents(session, storage, applicant, position.code, new, email.message_id)
+
+    notes = {key: list(values) for key, values in (applicant.ingestion_notes or {}).items()}
+    email_notes = check.notes()
+    if ignored:
+        email_notes["ignored_on_follow_up"] = ignored
+    for key, values in email_notes.items():
+        notes.setdefault(key, []).extend(values)
+    applicant.ingestion_notes = notes
+
+    complete = present | {c.value for c in new} >= {c.value for c in Component}
+    if complete:
+        applicant.flags = [f for f in applicant.flags if f != ApplicantFlag.MISSING_DOCUMENTS]
+        applicant.status = ApplicantStatus.EVALUATING
+        queue.enqueue(session, JobType.EVALUATE_APPLICANT, {"applicant_id": str(applicant.id)})
+    session.flush()
+
+    _record_message(session, email, applicant.id, IngestOutcome.DOCUMENTS_ADDED)
+    record_audit(
+        session,
+        actor="system",
+        action="applicant.documents_added",
+        entity="applicant",
+        entity_id=str(applicant.id),
+        after={"added": sorted(c.value for c in new), "status": applicant.status},
+    )
+    return IngestResult(IngestOutcome.DOCUMENTS_ADDED, applicant.id)
 
 
 def _initial_status(position: JobPosition | None, check: AttachmentCheck) -> ApplicantStatus:
