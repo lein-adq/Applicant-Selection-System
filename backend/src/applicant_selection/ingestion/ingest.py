@@ -121,12 +121,18 @@ def _single_waiting_namesake(
     matches = [a for a in waiting if a.name is not None and normalize_name(a.name) == wanted]
     if len(matches) != 1:
         return None
+    # Re-check the status under the lock: if a concurrent follow-up completed this applicant
+    # while we waited, Postgres re-evaluates the WHERE and returns nothing, so this email
+    # does not enqueue a second evaluation.
     return session.execute(
         select(Applicant)
-        .where(Applicant.id == matches[0].id)
+        .where(
+            Applicant.id == matches[0].id,
+            Applicant.status == ApplicantStatus.AWAITING_DOCUMENTS,
+        )
         .with_for_update()
         .execution_options(populate_existing=True)
-    ).scalar_one()
+    ).scalar_one_or_none()
 
 
 def _add_follow_up_documents(
