@@ -1,7 +1,9 @@
 """One polling pass: each new email is ingested in its own transaction, failures isolated."""
 
 import logging
+import time
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from sqlalchemy import select
@@ -56,3 +58,28 @@ def ingest_once(
             log.exception("ingestion failed for message %s; it will be retried", message_id)
             failed.append(message_id)
     return IngestReport(counts=dict(counts), failed=failed)
+
+
+def poll_forever(
+    run_pass: Callable[[], object],
+    *,
+    interval_seconds: float,
+    sleep: Callable[[float], None] = time.sleep,
+    passes: int | None = None,
+) -> None:
+    """Run passes forever (or `passes` times). A failed pass is logged and retried next
+    interval; only a missing Gmail authorization stops the loop, since waiting cannot fix it."""
+    from applicant_selection.ingestion.gmail import GmailNotAuthorizedError
+
+    done = 0
+    while passes is None or done < passes:
+        try:
+            run_pass()
+        except GmailNotAuthorizedError:
+            raise
+        except Exception as e:  # noqa: BLE001 - any failed pass must not end the poller
+            # The class name only: messages from Gmail or the DB can carry applicant data.
+            log.error("poll pass failed (%s); retrying in %ss", type(e).__name__, interval_seconds)
+        done += 1
+        if passes is None or done < passes:
+            sleep(interval_seconds)

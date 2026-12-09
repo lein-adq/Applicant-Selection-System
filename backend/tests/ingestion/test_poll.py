@@ -1,7 +1,9 @@
+import pytest
 from sqlalchemy import select
 
 from applicant_selection.db.models import Applicant
-from applicant_selection.ingestion.poll import ingest_once
+from applicant_selection.ingestion.gmail import GmailNotAuthorizedError
+from applicant_selection.ingestion.poll import ingest_once, poll_forever
 from tests.factories import make_applicant
 from tests.fakes import make_email
 from tests.ingestion.conftest import FULL, PDF
@@ -76,3 +78,23 @@ def test_backlog_is_processed_oldest_first(db, env, session_factory):
     assert report.counts == {"created": 1, "documents_added": 1}
     applicants = db.scalars(select(Applicant)).all()
     assert [(a.gmail_message_id, a.status) for a in applicants] == [("original", "evaluating")]
+
+
+def test_poll_loop_survives_a_failed_pass():
+    calls = []
+
+    def run_pass():
+        calls.append(len(calls))
+        if len(calls) == 1:
+            raise ConnectionError("network blip")
+
+    poll_forever(run_pass, interval_seconds=60, sleep=lambda _: None, passes=2)
+    assert calls == [0, 1]
+
+
+def test_poll_loop_stops_when_gmail_is_not_authorized():
+    def run_pass():
+        raise GmailNotAuthorizedError("run gmail-auth")
+
+    with pytest.raises(GmailNotAuthorizedError):
+        poll_forever(run_pass, interval_seconds=60, sleep=lambda _: None, passes=3)

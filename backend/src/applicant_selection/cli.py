@@ -3,7 +3,6 @@
 import argparse
 import logging
 import sys
-import time
 
 from applicant_selection.config import get_settings
 from applicant_selection.db.session import make_engine, make_session_factory
@@ -13,7 +12,7 @@ from applicant_selection.ingestion.gmail import (
     authorize_gmail,
     build_gmail_service,
 )
-from applicant_selection.ingestion.poll import ingest_once
+from applicant_selection.ingestion.poll import ingest_once, poll_forever
 from applicant_selection.queue.postgres import PostgresJobQueue
 from applicant_selection.storage.s3 import S3DocumentStorage
 
@@ -29,12 +28,15 @@ def _poll(once: bool) -> None:
     source = GmailEmailSource(
         build_gmail_service(settings), lookback_days=settings.gmail_lookback_days
     )
-    while True:
+
+    def run_pass() -> None:
         report = ingest_once(source, session_factory, storage=storage, queue=queue)
         log.info("poll done: %s, failed: %d", report.counts or "nothing new", len(report.failed))
-        if once:
-            return
-        time.sleep(settings.gmail_poll_seconds)
+
+    if once:
+        run_pass()
+    else:
+        poll_forever(run_pass, interval_seconds=settings.gmail_poll_seconds)
 
 
 def main(argv: list[str] | None = None) -> int:
