@@ -38,7 +38,7 @@ If code and a spec disagree, or a spec is silent on something that changes behav
 
 ## Stack (one line)
 
-Python 3.12 + FastAPI, LangGraph, PostgreSQL 16 (also the job queue), MinIO, Next.js + TypeScript, OpenRouter, LangSmith, Docker Compose. The queue is a `jobs` table claimed with `SELECT ... FOR UPDATE SKIP LOCKED`. No Redis or SQS in v1.
+Python 3.12 + FastAPI, LangGraph, PostgreSQL 16 (also the job queue), SeaweedFS (S3 API), Next.js + TypeScript, OpenRouter, LangSmith, Docker Compose. The queue is a `jobs` table claimed with `SELECT ... FOR UPDATE SKIP LOCKED`. No Redis or SQS in v1.
 
 ## Product invariants (never break these)
 

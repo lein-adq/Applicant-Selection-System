@@ -12,6 +12,20 @@ def test_settings_read_database_urls_from_env(monkeypatch):
     assert s.test_database_url.endswith("/test")
 
 
+def test_test_database_url_is_optional(monkeypatch):
+    monkeypatch.delenv("TEST_DATABASE_URL", raising=False)
+    s = Settings(
+        _env_file=None,
+        database_url="postgresql+psycopg://u:p@h/db",
+        s3_endpoint="http://s3",
+        s3_bucket="b",
+        s3_access_key="a",
+        s3_secret_key="s",
+    )
+    assert s.test_database_url is None
+    assert s.gmail_poll_seconds == 60
+
+
 def test_database_is_reachable():
     engine = make_engine(get_settings().test_database_url)
     with engine.connect() as conn:

@@ -13,7 +13,7 @@ Version 1 runs entirely on a local machine with Docker Compose. The only externa
 | Agent tracing and evals | LangSmith, free Developer plan | Traces every run and holds a dataset of sample applicants to test prompt and rule changes. |
 | LLM access | OpenRouter API key | One key for many models. Each agent's model is set in config. |
 | Database | PostgreSQL 16 with the `pgvector` extension available | Stores everything, including the audit log. `pgvector` stays unused until the vector idea returns. |
-| File storage | MinIO (S3-compatible) | The code talks to the S3 API, so it moves to GCS, S3 or R2 later without changes. |
+| File storage | SeaweedFS with its S3 gateway | The code talks to the S3 API, so it moves to GCS, S3 or R2 later without changes. Replaced MinIO on Dec 9, 2026, when the MinIO images could no longer be pulled. |
 | Job queue | A Postgres-backed queue run by a worker process | No extra service to run locally. |
 | Frontend | Next.js + TypeScript + Tailwind + shadcn/ui + Recharts | Covers the applicant list, ranking charts and settings screens. |
 | Email ingestion | Gmail API, polling | Push notifications need a public URL, so polling is used locally. |
@@ -33,7 +33,7 @@ An applicant with missing documents waits for them, and the drafter asks the pos
 | Service | Technology | Port | Role |
 | --- | --- | --- | --- |
 | `db` | PostgreSQL 16 + `pgvector` | 5432 | All application data, the job queue and the audit log. |
-| `storage` | MinIO | 9000 (console 9001) | Applicant documents. |
+| `storage` | SeaweedFS (S3 gateway) | 8333 (master UI 9333) | Applicant documents. |
 | `api` | FastAPI | 8000 | REST API for the frontend: applicants, positions, settings, auth. |
 | `worker` | Python, same image as `api` | none | Polls Gmail, takes jobs from the queue and runs the LangGraph pipeline. |
 | `web` | Next.js | 3000 | HR frontend. |
@@ -71,7 +71,7 @@ An applicant's status is one of `received`, `awaiting_documents`, `evaluating`, 
 
 **Gmail.** The worker authorizes once through Google's OAuth consent screen with a read-only scope and stores the token locally. Every `GMAIL_POLL_SECONDS` (default 60) it looks for new messages whose subject starts with `DOCUMENTOS APLICANTE`, downloads the attachments and creates the applicant. Polling sits behind an `EmailSource` interface, so push notifications can replace it later without touching the pipeline. The subject is parsed as `DOCUMENTOS APLICANTE – <name> – <position code>`, accepting a plain hyphen as well as the en dash. A missing name or an unknown position code creates the applicant with a flag instead of failing.
 
-**Storage.** One private MinIO bucket holds the files under the key `<position code>/<applicant id>/<cv|technical|psychometric>.pdf`. PDF is the expected format, and any other type is flagged. The code uses the S3 API only. The API hands files to the frontend through short-lived presigned URLs.
+**Storage.** One private bucket holds the files under the key `<position code>/<applicant id>/<cv|technical|psychometric>.pdf`. PDF is the expected format, and any other type is flagged. The code uses the S3 API only. The API hands files to the frontend through short-lived presigned URLs.
 
 **LLM.** Agents call models through OpenRouter's OpenAI-compatible endpoint, using the model set for each agent in `.env`. Temperature is 0. Document text is extracted from the PDF in code before it reaches an agent. Each evaluator returns a validated structure with a sub-score from 0 to 100 and a short justification. A malformed answer is retried twice, then the evaluation is marked failed and flagged in the frontend.
 
@@ -95,7 +95,7 @@ Moving off the local machine changes configuration and one adapter, not the pipe
 | Piece | Local | Cloud later |
 | --- | --- | --- |
 | Database | Postgres container | Managed Postgres (Supabase or Cloud SQL) with backups on |
-| Files | MinIO | Google Cloud Storage or S3, by changing the endpoint and keys |
+| Files | SeaweedFS (S3 API) | Google Cloud Storage or S3, by changing the endpoint and keys |
 | Email | Gmail polling | Gmail `watch` with Pub/Sub push, plus a job that renews the watch every 7 days |
 | Auth | Seeded HR users | Google SSO |
 | Hosting | Docker Compose | Containers for `api`, `worker` and `web` on Cloud Run |
