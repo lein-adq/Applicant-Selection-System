@@ -14,6 +14,7 @@ from applicant_selection.db.models import (
     User,
 )
 from applicant_selection.domain.positions import create_position, update_position_settings
+from applicant_selection.domain.score_applicant import score_applicant
 from applicant_selection.domain.scoring import DEFAULT_THRESHOLD, DEFAULT_WEIGHTS, Weights
 
 
@@ -69,6 +70,25 @@ def make_applicant(
     )
     session.add(applicant)
     session.flush()
+    return applicant
+
+
+HIGH_SUBS = {c.value: 90 for c in Component}  # ranks under default settings
+LOW_SUBS = {c.value: 10 for c in Component}  # discarded under default settings
+
+
+def make_scored_applicant(
+    session: Session,
+    position: JobPosition,
+    *,
+    subs: dict[str, int] | None = None,
+    name: str = "Ana Torres",
+    received_at: datetime | None = None,
+) -> Applicant:
+    applicant = make_applicant(session, position, name=name, received_at=received_at)
+    for component, sub_score in (subs or HIGH_SUBS).items():
+        add_evaluation(session, applicant, component, sub_score)
+    score_applicant(session, applicant.id)
     return applicant
 
 
