@@ -12,6 +12,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -27,7 +28,9 @@ __all__ = [
     "AuditEntry",
     "Base",
     "Component",
+    "Document",
     "Evaluation",
+    "IngestedMessage",
     "Job",
     "JobPosition",
     "PositionCodeCounter",
@@ -104,7 +107,35 @@ class Applicant(_Row, Base):
     gmail_message_id: Mapped[str] = mapped_column(Text, unique=True)
     status: Mapped[str] = mapped_column(Text)
     flags: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    ingestion_notes: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
     received_at: Mapped[datetime]
+
+
+class Document(_Row, Base):
+    __tablename__ = "documents"
+    __table_args__ = (
+        CheckConstraint(_in("type", [c.value for c in Component]), name="type_valid"),
+        UniqueConstraint("applicant_id", "type", name="one_document_per_type"),
+    )
+
+    applicant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("applicants.id"))
+    type: Mapped[str] = mapped_column(Text)
+    storage_key: Mapped[str] = mapped_column(Text, unique=True)
+    sha256: Mapped[str] = mapped_column(String(64))
+    filename: Mapped[str] = mapped_column(Text)
+    content_type: Mapped[str] = mapped_column(Text)
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    gmail_message_id: Mapped[str] = mapped_column(Text)
+
+
+class IngestedMessage(_Row, Base):
+    """Every Gmail message already handled, so a poll never processes one twice."""
+
+    __tablename__ = "ingested_messages"
+
+    gmail_message_id: Mapped[str] = mapped_column(Text, unique=True)
+    applicant_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("applicants.id"))
+    outcome: Mapped[str] = mapped_column(Text)
 
 
 class Evaluation(_Row, Base):

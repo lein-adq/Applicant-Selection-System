@@ -70,6 +70,7 @@ def make_applicant(
     )
     session.add(applicant)
     session.flush()
+    session.refresh(applicant)  # load server defaults (flags, ingestion_notes)
     return applicant
 
 
