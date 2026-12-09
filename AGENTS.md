@@ -66,6 +66,6 @@ Python 3.12 + FastAPI, LangGraph, PostgreSQL 16 (also the job queue), MinIO, Nex
 - Use synthetic applicants only for development, tests, fixtures and LangSmith traces. Never commit real CVs or reports.
 - Do not log document text.
 
-## Open decisions
+## Decisions
 
-- How the three attachments are told apart (filename convention or content). The pipeline needs this before routing files to evaluators. Do not assume one.
+- Attachments are told apart **by filename**, in plain code, never by an LLM reading the file. Unmatched or ambiguous filenames are flagged, not guessed. See `docs/spec_tech_stack.md` (Integrations).

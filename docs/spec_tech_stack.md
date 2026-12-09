@@ -77,7 +77,7 @@ An applicant's status is one of `received`, `awaiting_documents`, `evaluating`, 
 
 **Tracing.** Setting the LangSmith variables turns on tracing for every pipeline run, under a project named for the environment, such as `applicant-selection-local`. The trace id is stored on each `evaluations` row. A small LangSmith dataset of sample applicants is the regression test for prompt, weight and rule changes. The free Developer plan covers one seat and 5,000 base traces a month.
 
-Open decision: how the three attachments are told apart, by filename convention or by content. The pipeline needs this before it can send each file to the right evaluator.
+**Attachments are told apart by filename** (decided Dec 9, 2026). Plain code maps each attachment's filename to `cv`, `technical` or `psychometric`; no model reads the file to guess its type. A file whose name matches no type, or matches more than one, is flagged in the frontend instead of being evaluated. The exact naming convention is defined with the ingestion plan.
 
 ## Security and privacy
 
