@@ -77,3 +77,10 @@ def test_concurrent_follow_ups_enqueue_one_evaluation(db, env, session_factory):
     first_session.close()
     worker.join()
     assert [t for t, _ in jobs(db)].count("evaluate_applicant") == 1
+
+
+def test_reply_with_missing_documents_completes_the_applicant(db, env):
+    first = ingest(db, env, make_email(subject(env), {"cv.pdf": PDF}))
+    reply = make_email(f"RE: {subject(env)}", {"tecnico.pdf": PDF, "psicotecnico.pdf": PDF})
+    assert ingest(db, env, reply).outcome == "documents_added"
+    assert db.get(Applicant, first.applicant_id).status == "evaluating"
