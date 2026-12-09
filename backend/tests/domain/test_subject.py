@@ -27,6 +27,13 @@ from applicant_selection.domain.subject import parse_subject
         ("DOCUMENTOS APLICANTE – Ana Torres", ("Ana Torres", None, None)),
         ("DOCUMENTOS APLICANTE – Ana Torres – ENG-26-7", ("Ana Torres", None, "ENG-26-7")),
         ("DOCUMENTOS APLICANTE", (None, None, None)),
+        # Real-world typing: stray punctuation, autocorrected dashes, missing separators.
+        ("DOCUMENTOS APLICANTE: Ana Pérez – ENG-2026-007", ("Ana Pérez", "ENG-2026-007", None)),
+        ("DOCUMENTOS APLICANTE – Ana – ENG–2026–007", ("Ana", "ENG-2026-007", None)),
+        ("DOCUMENTOS APLICANTE – Ana Pérez – ENG-2026-007.", ("Ana Pérez", "ENG-2026-007", None)),
+        ("DOCUMENTOS APLICANTE – Ana Pérez ENG-2026-007", ("Ana Pérez", "ENG-2026-007", None)),
+        ("DOCUMENTOS APLICANTE -Ana Pérez- ENG-2026-007", ("Ana Pérez", "ENG-2026-007", None)),
+        ("DOCUMENTOS APLICANTE – Juan Torres Jr.", ("Juan Torres Jr.", None, None)),
     ],
 )
 def test_parse_subject(subject, expected):
