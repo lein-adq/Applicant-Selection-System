@@ -2,7 +2,32 @@
 
 Applicant Selection System: reads applicant emails from Gmail, scores each applicant against a job position with LLM evaluators, discards low scorers, ranks the rest for HR, and learns from HR's choices. Version 1 is local-first (Docker Compose).
 
-**Status: pre-code.** Only the specs exist. Add Commands and Layout sections once the scaffold lands; do not invent them before then.
+## Commands
+
+Run from the repo root unless noted. Copy `.env.example` to `.env` first.
+
+- Start the database: `docker compose up -d --wait db`
+- Tests (from `backend/`): `uv run pytest`
+- Lint and format check (from `backend/`): `uv run ruff check . && uv run ruff format --check .`
+- Apply migrations (from `backend/`): `uv run alembic upgrade head`
+
+Tests run against the `applicants_test` database, which they drop and recreate.
+
+## Layout
+
+```
+backend/                      Python package shared by the api and worker services
+  src/applicant_selection/
+    config.py                 Settings from env / .env
+    db/                       SQLAlchemy models and sessions
+    domain/                   Deterministic rules: parsing, codes, scoring, ranking, selection
+    queue/                    JobQueue protocol and the Postgres implementation
+    audit.py                  Append-only audit log helper
+  migrations/                 Alembic
+  tests/
+docker-compose.yml
+docs/                         Specs and plans
+```
 
 ## Sources of truth
 
